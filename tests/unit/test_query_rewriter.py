@@ -17,13 +17,15 @@ class TestQueryRewriter:
     def test_instantiation(self, MockChatDeepSeek):
         """Verify QueryRewriter can be instantiated and configures the LLM."""
         from backend.pipelines.query.query_rewriter import QueryRewriter
+        from backend.core.config import get_settings
 
+        settings = get_settings()
         rewriter = QueryRewriter()
 
         MockChatDeepSeek.assert_called_once_with(
-            api_key=rewriter.llm.api_key,
-            base_url=rewriter.llm.base_url,
-            model=rewriter.llm.model,
+            api_key=settings.deepseek_api_key,
+            base_url=settings.deepseek_base_url,
+            model=settings.deepseek_model,
             temperature=0.0,
         )
 
