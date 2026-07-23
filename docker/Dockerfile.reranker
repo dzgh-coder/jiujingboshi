@@ -1,0 +1,10 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN pip install --no-cache-dir FlagEmbedding==1.3.4 fastapi uvicorn
+
+COPY docker/serve_reranker.py /app/serve_reranker.py
+
+EXPOSE 8090
+CMD ["python", "serve_reranker.py"]
