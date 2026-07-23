@@ -1,22 +1,33 @@
-export interface ChatMessage {
+export interface Citation {
+  doc_title: string
+  section: string
+  summary: string
+}
+
+export interface Message {
   id: string
-  role: 'user' | 'assistant' | 'system'
+  role: 'user' | 'assistant'
   content: string
-  agentId?: string
-  timestamp: Date
-  metadata?: Record<string, unknown>
+  citations?: Citation[]
+  imageUrl?: string
+  timestamp: number
 }
 
 export interface ChatEvent {
-  type: 'message' | 'error' | 'status' | 'agent_switch'
+  type: 'faq_hit' | 'thinking' | 'token' | 'citation' | 'health_reminder' | 'done' | 'error'
   payload: unknown
-  timestamp: Date
 }
 
 export interface ChatSession {
   id: string
   title: string
-  messages: ChatMessage[]
-  createdAt: Date
-  updatedAt: Date
+  messages: Message[]
+  created_at: string
+  updated_at: string
+}
+
+export interface FAQHitPayload {
+  answer: string
+  citations?: Citation[]
+  confidence: number
 }

@@ -25,7 +25,7 @@ const router = createRouter({
 })
 
 // Navigation guard for admin routes
-router.beforeEach((to, from, next) => {
+router.beforeEach((to, _from, next) => {
   const token = localStorage.getItem('access_token')
   const userRole = localStorage.getItem('user_role')
 
