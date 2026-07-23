@@ -113,33 +113,12 @@ def mock_redis_with_faq_hit():
 
 
 # =========================================================================
-# Mock embeddings
-# =========================================================================
-
-@pytest.fixture
-def mock_embed_query(monkeypatch):
-    """Patch DashScopeEmbeddings to return a fixed vector."""
-    from unittest.mock import patch
-
-    def _patch():
-        m = MagicMock()
-        m.return_value = [0.1] * 1024
-        return patch(
-            "backend.pipelines.query.pipeline.DashScopeEmbeddings.embed_query",
-            m,
-        )
-
-    return _patch
-
-
-# =========================================================================
 # FastAPI TestClient with overridden dependencies
 # =========================================================================
 
 @pytest.fixture
 def test_app(mock_es, mock_redis):
-    """Return a FastAPI TestClient with mocked ES and Redis dependencies."""
-
+    """Return a FastAPI app with mocked ES and Redis dependencies plus a /health endpoint."""
     from fastapi import FastAPI
     from fastapi.middleware.cors import CORSMiddleware
     from backend.api.router import api_router
@@ -159,20 +138,60 @@ def test_app(mock_es, mock_redis):
     app.dependency_overrides[get_es] = lambda: mock_es
     app.dependency_overrides[get_redis] = lambda: mock_redis
 
+    @app.get("/health")
+    async def health_check():
+        return {"status": "ok", "app": "酒经博士-Test"}
+
     return app
 
 
 # =========================================================================
-# Mock authentication for TestClient
+# Mock authentication and database
 # =========================================================================
 
 @pytest.fixture
 def auth_headers():
-    """Return auth headers with a valid JWT for testing.
-
-    Creates a token for user id 'test-user-001'.
-    """
+    """Return auth headers with a valid JWT for testing."""
     from backend.core.security import create_access_token
 
     token = create_access_token({"sub": "test-user-001"})
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def mock_user():
+    """A mock User object for dependency override."""
+    user = MagicMock()
+    user.id = "test-user-001"
+    user.username = "test_user"
+    user.role = MagicMock(value="user")
+    return user
+
+
+@pytest.fixture
+def mock_db_session():
+    """A mock AsyncSession for dependency override."""
+    db = AsyncMock()
+    db.add = MagicMock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.rollback = AsyncMock()
+    return db
+
+
+# =========================================================================
+# Patch helper for LLM enricher (avoids real API calls in integration tests)
+# =========================================================================
+
+@pytest.fixture
+def patch_llm_enricher():
+    """Patch LLMContextEnricher.enrich to return a placeholder text.
+
+    Use this in integration tests that exercise the full ingest pipeline
+    to avoid real LLM API calls when the EnricherRouter selects the LLM path.
+    """
+    async def _mock_enrich(self, chunk, doc_tree, doc_metadata):
+        return f"[上下文]\n这是一段模拟的上下文前缀（测试用）。\n\n{chunk.text}"
+
+    from backend.pipelines.ingest.context_enricher import LLMContextEnricher
+    return patch.object(LLMContextEnricher, "enrich", _mock_enrich)

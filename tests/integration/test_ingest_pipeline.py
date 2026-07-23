@@ -1,4 +1,4 @@
-"""Integration tests for the ingest pipeline — full flow with mock ES."""
+"""Integration tests for the ingest pipeline -- full flow with mock ES."""
 from __future__ import annotations
 
 import os
@@ -17,11 +17,12 @@ pytestmark = pytest.mark.anyio
 
 
 class TestIngestPipelineIntegration:
-    """End-to-end ingest pipeline tests with mocked ES."""
+    """End-to-end ingest pipeline tests with mocked ES and LLM enricher."""
 
     @pytest.mark.asyncio
-    @patch("backend.pipelines.ingest.embedder.TongyiEmbeddings")
-    async def test_full_pipeline_with_txt_file(self, MockEmb, mock_es):
+    async def test_full_pipeline_with_txt_file(
+        self, mock_es, patch_llm_enricher
+    ):
         """Process a real text file through the full ingest pipeline."""
         from backend.pipelines.ingest.pipeline import run_ingest_pipeline
 
@@ -38,47 +39,39 @@ class TestIngestPipelineIntegration:
                 "浓香型白酒以五粮液为代表，产于四川宜宾。\n"
                 "五粮液以五种粮食为原料。\n\n"
                 "## 1.3 清香型\n\n"
-                "清香型白酒以汾酒为代表，产于山西杏花村。\n"
-                "汾酒具有清香纯正的特点。\n\n"
+                "清香型白酒以汾酒为代表，产于山西杏花村。\n\n"
                 "# 第二章 葡萄酒\n\n"
                 "葡萄酒是一种国际化的酒类饮品。\n"
             )
             tmp_path = tmp.name
 
         try:
-            # Mock embeddings
-            mock_embedder = MockEmb.return_value
-            mock_embedder.aembed_documents = AsyncMock(
-                return_value=[[0.1] * 1024] * 10
-            )
-            mock_embedder.aembed_query = AsyncMock(return_value=[0.1] * 1024)
-
-            # Mock ES operations
-            mock_es.indices = AsyncMock()
-            mock_es.indices.exists = AsyncMock(return_value=False)
-            mock_es.indices.create = AsyncMock()
-            mock_es.index = AsyncMock(return_value={"_id": "mock_chunk_id"})
-
             with patch(
-                "backend.pipelines.ingest.embedder.TongyiEmbeddings",
-                return_value=mock_embedder,
-            ):
+                "backend.pipelines.ingest.embedder.TongyiEmbeddings"
+            ) as MockEmb:
+                mock_embedder = MockEmb.return_value
+                mock_embedder.aembed_documents = AsyncMock(
+                    return_value=[[0.1] * 1024] * 15
+                )
+                mock_embedder.aembed_query = AsyncMock(return_value=[0.1] * 1024)
+
                 with patch(
                     "backend.pipelines.ingest.pipeline.get_es",
                     AsyncMock(return_value=mock_es),
                 ):
-                    result = await run_ingest_pipeline(
-                        source_path=tmp_path,
-                        source_type="prebuilt",
-                        metadata={
-                            "title": "白酒品鉴指南",
-                            "author": "测试作者",
-                            "year": 2024,
-                            "alcohol_type": "白酒",
-                            "category": "品鉴",
-                            "keywords": ["白酒", "茅台", "五粮液"],
-                        },
-                    )
+                    with patch_llm_enricher:
+                        result = await run_ingest_pipeline(
+                            source_path=tmp_path,
+                            source_type="prebuilt",
+                            metadata={
+                                "title": "白酒品鉴指南",
+                                "author": "测试作者",
+                                "year": 2024,
+                                "alcohol_type": "白酒",
+                                "category": "品鉴",
+                                "keywords": ["白酒", "茅台", "五粮液"],
+                            },
+                        )
 
             assert isinstance(result, dict)
             assert "document_id" in result
@@ -114,8 +107,9 @@ class TestIngestPipelineIntegration:
             os.unlink(tmp_path)
 
     @pytest.mark.asyncio
-    @patch("backend.pipelines.ingest.embedder.TongyiEmbeddings")
-    async def test_pipeline_with_markdown_file(self, MockEmb, mock_es):
+    async def test_pipeline_with_markdown_file(
+        self, mock_es, patch_llm_enricher
+    ):
         """Process a markdown file with frontmatter-like content."""
         from backend.pipelines.ingest.pipeline import run_ingest_pipeline
 
@@ -134,35 +128,30 @@ class TestIngestPipelineIntegration:
             tmp_path = tmp.name
 
         try:
-            mock_embedder = MockEmb.return_value
-            mock_embedder.aembed_documents = AsyncMock(
-                return_value=[[0.1] * 1024] * 5
-            )
-            mock_embedder.aembed_query = AsyncMock(return_value=[0.1] * 1024)
-
-            mock_es.indices = AsyncMock()
-            mock_es.indices.exists = AsyncMock(return_value=False)
-            mock_es.indices.create = AsyncMock()
-            mock_es.index = AsyncMock(return_value={"_id": "mock_id"})
-
             with patch(
-                "backend.pipelines.ingest.embedder.TongyiEmbeddings",
-                return_value=mock_embedder,
-            ):
+                "backend.pipelines.ingest.embedder.TongyiEmbeddings"
+            ) as MockEmb:
+                mock_embedder = MockEmb.return_value
+                mock_embedder.aembed_documents = AsyncMock(
+                    return_value=[[0.1] * 1024] * 5
+                )
+                mock_embedder.aembed_query = AsyncMock(return_value=[0.1] * 1024)
+
                 with patch(
                     "backend.pipelines.ingest.pipeline.get_es",
                     AsyncMock(return_value=mock_es),
                 ):
-                    result = await run_ingest_pipeline(
-                        source_path=tmp_path,
-                        source_type="scraped",
-                        metadata={
-                            "title": "茅台酒",
-                            "alcohol_type": "baijiu",
-                            "category": "brewing",
-                            "source_url": "https://example.com/maotai",
-                        },
-                    )
+                    with patch_llm_enricher:
+                        result = await run_ingest_pipeline(
+                            source_path=tmp_path,
+                            source_type="scraped",
+                            metadata={
+                                "title": "茅台酒",
+                                "alcohol_type": "baijiu",
+                                "category": "brewing",
+                                "source_url": "https://example.com/maotai",
+                            },
+                        )
 
             assert result["status"] == "ok"
             assert result["chunk_count"] >= 1
@@ -171,8 +160,9 @@ class TestIngestPipelineIntegration:
             os.unlink(tmp_path)
 
     @pytest.mark.asyncio
-    @patch("backend.pipelines.ingest.embedder.TongyiEmbeddings")
-    async def test_pipeline_preserves_metadata_in_es(self, MockEmb, mock_es):
+    async def test_pipeline_preserves_metadata_in_es(
+        self, mock_es, patch_llm_enricher
+    ):
         """Verify metadata fields are passed through to ES index calls."""
         from backend.pipelines.ingest.pipeline import run_ingest_pipeline
 
@@ -183,40 +173,47 @@ class TestIngestPipelineIntegration:
             tmp_path = tmp.name
 
         try:
-            mock_embedder = MockEmb.return_value
-            mock_embedder.aembed_documents = AsyncMock(
-                return_value=[[0.1] * 1024]
-            )
-            mock_embedder.aembed_query = AsyncMock(return_value=[0.1] * 1024)
-
-            mock_es.indices = AsyncMock()
-            mock_es.indices.exists = AsyncMock(return_value=False)
-            mock_es.indices.create = AsyncMock()
-            mock_es.index = AsyncMock(return_value={"_id": "mock_id"})
-
             with patch(
-                "backend.pipelines.ingest.embedder.TongyiEmbeddings",
-                return_value=mock_embedder,
-            ):
+                "backend.pipelines.ingest.embedder.TongyiEmbeddings"
+            ) as MockEmb:
+                mock_embedder = MockEmb.return_value
+                mock_embedder.aembed_documents = AsyncMock(
+                    return_value=[[0.1] * 1024]
+                )
+                mock_embedder.aembed_query = AsyncMock(return_value=[0.1] * 1024)
+
                 with patch(
                     "backend.pipelines.ingest.pipeline.get_es",
                     AsyncMock(return_value=mock_es),
                 ):
-                    await run_ingest_pipeline(
-                        source_path=tmp_path,
-                        source_type="prebuilt",
-                        metadata={
-                            "title": "Test Doc",
-                            "author": "Author Name",
-                            "year": 2024,
-                            "alcohol_type": "wine",
-                            "category": "tasting",
-                            "keywords": ["wine", "tasting"],
-                        },
-                    )
+                    with patch_llm_enricher:
+                        await run_ingest_pipeline(
+                            source_path=tmp_path,
+                            source_type="prebuilt",
+                            metadata={
+                                "title": "Test Doc",
+                                "author": "Author Name",
+                                "year": 2024,
+                                "alcohol_type": "wine",
+                                "category": "tasting",
+                                "keywords": ["wine", "tasting"],
+                            },
+                        )
 
             # ES index should have been called
             assert mock_es.index.await_count >= 1
 
         finally:
             os.unlink(tmp_path)
+
+    @pytest.mark.asyncio
+    async def test_pipeline_nonexistent_file(self):
+        """Pipeline should raise an exception for nonexistent files."""
+        from backend.pipelines.ingest.pipeline import run_ingest_pipeline
+
+        with pytest.raises(Exception):
+            await run_ingest_pipeline(
+                source_path="/nonexistent/path/file.txt",
+                source_type="user_upload",
+                metadata={},
+            )
