@@ -6,10 +6,10 @@ class Settings(BaseSettings):
     """应用全局配置，所有值从 .env 文件 / 环境变量读取"""
 
     # LLM
-    deepseek_api_key: str
+    deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com/v1"
     deepseek_model: str = "deepseek-chat"
-    qwen_api_key: str
+    qwen_api_key: str = ""
     qwen_embedding_model: str = "text-embedding-v3"
 
     # Elasticsearch
@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     high_abv_consecutive: int = 3
     binge_keywords: list[str] = ["喝醉", "醉酒", "拼酒", "灌酒", "酗酒"]
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 
 
 @lru_cache()
