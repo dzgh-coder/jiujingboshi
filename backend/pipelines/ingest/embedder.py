@@ -15,6 +15,12 @@ from elasticsearch import AsyncElasticsearch
 
 from backend.core.config import get_settings
 
+# Lazy import guard for TongyiEmbeddings (may not be installed in test envs)
+try:
+    from langchain_community.embeddings import TongyiEmbeddings
+except ImportError:  # pragma: no cover
+    TongyiEmbeddings = None
+
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
@@ -96,7 +102,10 @@ class ESIndexWriter:
 
     async def _embed_texts(self, texts: list[str]) -> list[list[float]]:
         """Batch-embed *texts* using Qwen text-embedding-v3."""
-        from langchain_community.embeddings import TongyiEmbeddings
+        if TongyiEmbeddings is None:
+            raise ImportError(
+                "langchain_community.embeddings.TongyiEmbeddings is not installed"
+            )
 
         embedder = TongyiEmbeddings(
             model=settings.qwen_embedding_model,
