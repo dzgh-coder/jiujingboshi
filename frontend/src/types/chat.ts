@@ -1,7 +1,6 @@
 export interface Citation {
-  doc_title: string
-  section: string
-  summary: string
+  index: number
+  label: string
 }
 
 export interface Message {
@@ -14,7 +13,7 @@ export interface Message {
 }
 
 export interface ChatEvent {
-  type: 'faq_hit' | 'thinking' | 'token' | 'citation' | 'health_reminder' | 'done' | 'error'
+  type: 'faq_hit' | 'thinking' | 'token' | 'citation' | 'reminder' | 'done' | 'error'
   payload: unknown
 }
 
@@ -27,7 +26,8 @@ export interface ChatSession {
 }
 
 export interface FAQHitPayload {
+  hit: boolean
   answer: string
-  citations?: Citation[]
-  confidence: number
+  sources?: Citation[]
+  score: number
 }

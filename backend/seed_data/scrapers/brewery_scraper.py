@@ -1,8 +1,16 @@
-"""
-Scraper for Open Brewery DB — fetch brewery data.
-Free API, no authentication required.
-API docs: https://www.openbrewerydb.org/
-"""
+# ============================================================================
+# 爬虫: brewery_scraper.py — OpenBreweryDB 啤酒厂数据采集器
+# ============================================================================
+# 【功能】从 OpenBreweryDB 免费 API 抓取中国及周边国家的啤酒厂数据。
+#         每个啤酒厂存为带 YAML frontmatter 的 .md 文件。
+#
+# 【数据源】https://api.openbrewerydb.org/v1/breweries
+#         免费、无需认证的啤酒厂公开数据库。
+#
+# 【使用】python -m backend.seed_data.scrapers.brewery_scraper
+#         输出: brewery_output/*.md
+# ============================================================================
+
 import os
 import json
 import urllib.request
@@ -10,24 +18,16 @@ import urllib.error
 from typing import Optional
 
 BASE_URL = "https://api.openbrewerydb.org/v1/breweries"
-
-# Countries/regions to scrape
 COUNTRIES = ["China", "Japan", "Taiwan", "South Korea", "Singapore"]
-
-# Brewery types to filter
-TYPES = ["micro", "regional", "brewpub", "large", "nano", "contract"]
-
 OUTPUT_DIR = os.path.join(os.path.dirname(__file__), "brewery_output")
 PER_PAGE = 50
 
 
 def fetch_breweries(country: str, page: int = 1) -> Optional[list[dict]]:
+    """从 API 按国家和页码获取啤酒厂列表"""
     url = f"{BASE_URL}?by_country={country.replace(' ', '%20')}&per_page={PER_PAGE}&page={page}"
     try:
-        req = urllib.request.Request(
-            url,
-            headers={"User-Agent": "Jiujingboshi-RAG/1.0"}
-        )
+        req = urllib.request.Request(url, headers={"User-Agent": "Jiujingboshi-RAG/1.0"})
         with urllib.request.urlopen(req, timeout=30) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
@@ -39,13 +39,25 @@ def fetch_breweries(country: str, page: int = 1) -> Optional[list[dict]]:
 
 
 def brewery_to_markdown(brewery: dict) -> str:
+    """将啤酒厂 JSON 数据转为 Markdown 格式
+
+    【格式】
+      ---
+      source: openbrewerydb.org
+      brewery_name: {name}
+      brewery_type: micro
+      country: China
+      ---
+      # {name}
+      | 属性 | 值 |
+      ...
+    """
     name = brewery.get("name", "Unknown")
     brewery_type = brewery.get("brewery_type", "N/A")
     street = brewery.get("street", "N/A")
     city = brewery.get("city", "N/A")
     state = brewery.get("state", "N/A")
     country = brewery.get("country", "N/A")
-    postal = brewery.get("postal_code", "N/A")
     phone = brewery.get("phone", "N/A")
     website = brewery.get("website_url", "N/A")
 
@@ -62,7 +74,7 @@ country: {country}
 | 属性 | 值 |
 |---|---|
 | 类型 | {brewery_type} |
-| 地址 | {street}, {city}, {state} {postal} |
+| 地址 | {street}, {city}, {state} |
 | 国家 | {country} |
 | 电话 | {phone} |
 | 网站 | {website} |
@@ -72,6 +84,7 @@ country: {country}
 
 
 def main():
+    """入口: python -m backend.seed_data.scrapers.brewery_scraper"""
     print("=== Open Brewery DB Scraper ===")
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     total = 0

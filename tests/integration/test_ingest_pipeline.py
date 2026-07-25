@@ -47,7 +47,7 @@ class TestIngestPipelineIntegration:
 
         try:
             with patch(
-                "backend.pipelines.ingest.embedder.TongyiEmbeddings"
+                "backend.pipelines.ingest.embedder.DashScopeEmbeddings"
             ) as MockEmb:
                 mock_embedder = MockEmb.return_value
                 mock_embedder.aembed_documents = AsyncMock(
@@ -129,7 +129,7 @@ class TestIngestPipelineIntegration:
 
         try:
             with patch(
-                "backend.pipelines.ingest.embedder.TongyiEmbeddings"
+                "backend.pipelines.ingest.embedder.DashScopeEmbeddings"
             ) as MockEmb:
                 mock_embedder = MockEmb.return_value
                 mock_embedder.aembed_documents = AsyncMock(
@@ -174,7 +174,7 @@ class TestIngestPipelineIntegration:
 
         try:
             with patch(
-                "backend.pipelines.ingest.embedder.TongyiEmbeddings"
+                "backend.pipelines.ingest.embedder.DashScopeEmbeddings"
             ) as MockEmb:
                 mock_embedder = MockEmb.return_value
                 mock_embedder.aembed_documents = AsyncMock(

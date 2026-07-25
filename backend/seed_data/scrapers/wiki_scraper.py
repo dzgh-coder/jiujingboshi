@@ -1,7 +1,19 @@
-"""
-Scraper for Chinese Wikipedia alcohol-related articles.
-Uses the wikipedia-api Python library to fetch structured content.
-"""
+# ============================================================================
+# 爬虫: wiki_scraper.py — 中文维基百科酒类文章采集器
+# ============================================================================
+# 【功能】从中文维基百科抓取预定义的 45+ 个酒类相关条目。
+#         每个条目存为带 YAML frontmatter 的 .md 文件。
+#
+# 【数据源】wikipedia-api Python 库 → zh.wikipedia.org API
+#
+# 【搜索范围】白酒、葡萄酒、啤酒、威士忌、清酒、烈酒、酿造工艺共 7 大类
+#
+# 【使用】python -m backend.seed_data.scrapers.wiki_scraper
+#         输出: wiki_output/*.md
+#
+# 【引用】独立脚本, 不 import 到服务中
+# ============================================================================
+
 import os
 import re
 from typing import Optional
@@ -13,23 +25,22 @@ except ImportError:
 
 
 WIKI_SEARCH_TERMS = [
-    # 白酒
+    # 白酒 (12)
     "白酒", "茅台酒", "五粮液", "泸州老窖", "汾酒", "洋河大曲",
     "剑南春", "古井贡酒", "郎酒", "习酒", "水井坊",
     "酱香型白酒", "浓香型白酒", "清香型白酒", "米香型白酒",
-    # 葡萄酒
+    # 葡萄酒 (7)
     "葡萄酒", "赤霞珠", "梅洛", "黑皮诺", "霞多丽", "雷司令",
     "波尔多葡萄酒", "勃艮第葡萄酒", "宁夏葡萄酒",
-    # 啤酒
+    # 啤酒 (4)
     "啤酒", "精酿啤酒", "青岛啤酒", "雪花啤酒",
-    # 威士忌
+    # 威士忌 (4)
     "威士忌", "苏格兰威士忌", "波本威士忌", "单一麦芽威士忌",
-    # 清酒
+    # 清酒 (2)
     "清酒", "大吟酿",
-    # 烈酒
-    "白兰地", "伏特加", "金酒", "朗姆酒", "龙舌兰酒",
-    "鸡尾酒",
-    # 酿造工艺
+    # 烈酒+鸡尾酒 (6)
+    "白兰地", "伏特加", "金酒", "朗姆酒", "龙舌兰酒", "鸡尾酒",
+    # 酿造工艺 (3)
     "酿酒", "制曲", "蒸馏酒",
 ]
 
@@ -37,10 +48,12 @@ OUTPUT_DIR = os.path.join(os.path.dirname(__file__), "wiki_output")
 
 
 def sanitize_filename(name: str) -> str:
+    """清理文件名 — 替换非法字符"""
     return re.sub(r'[\\/*?:"<>|]', "_", name)
 
 
 def fetch_article(wiki, title: str, lang: str = "zh") -> Optional[str]:
+    """从维基百科获取单篇文章的纯文本"""
     if wikipediaapi is None:
         print("[WARN] wikipediaapi not installed. Install with: pip install wikipedia-api")
         return None
@@ -52,6 +65,18 @@ def fetch_article(wiki, title: str, lang: str = "zh") -> Optional[str]:
 
 
 def save_article(title: str, text: str, lang: str):
+    """保存文章为带 YAML frontmatter 的 .md 文件
+
+    【格式】
+      ---
+      title: 茅台酒
+      source: zh.wikipedia.org
+      source_type: scraped
+      alcohol_type: unknown
+      ---
+      # 茅台酒
+      正文...
+    """
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     safe_name = sanitize_filename(title)
     filepath = os.path.join(OUTPUT_DIR, f"{lang}_{safe_name}.md")
@@ -68,6 +93,7 @@ def save_article(title: str, text: str, lang: str):
 
 
 def main():
+    """入口: python -m backend.seed_data.scrapers.wiki_scraper"""
     print("=== Wikipedia Alcohol Scraper ===")
     if wikipediaapi is None:
         print("[ERROR] wikipediaapi not installed. Run: pip install wikipedia-api")

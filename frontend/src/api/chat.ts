@@ -37,26 +37,44 @@ export async function streamChat(
 }
 
 export interface SSEEvent {
-  type: 'faq_hit' | 'thinking' | 'token' | 'citation' | 'health_reminder' | 'done' | 'error'
+  type: 'faq_hit' | 'thinking' | 'token' | 'citation' | 'reminder' | 'done' | 'error'
   payload: unknown
 }
 
-export function parseSSELine(line: string): SSEEvent | null {
-  if (!line.startsWith('data: ')) return null
-  const data = line.slice(6).trim()
-  if (data === '[DONE]' || !data) return null
-  try {
-    return JSON.parse(data) as SSEEvent
-  } catch {
-    return null
-  }
-}
-
+/**
+ * 解析后端的标准 SSE 流。后端每个事件的线格式为：
+ *   event: <type>\n
+ *   data: <json>\n
+ *   \n   (空行分隔事件)
+ * 事件名在 `event:` 行，payload 在 `data:` 行 —— 必须跨行配对。
+ */
 export async function* processSSEStream(
   reader: ReadableStreamDefaultReader<Uint8Array>,
 ): AsyncGenerator<SSEEvent> {
   const decoder = new TextDecoder()
   let buffer = ''
+  let currentEvent = ''
+
+  // 处理单个物理行；data 行时返回一个完整事件，其余返回 null
+  const handleLine = (line: string): SSEEvent | null => {
+    if (line.startsWith('event:')) {
+      currentEvent = line.slice(6).trim()
+      return null
+    }
+    if (line.startsWith('data:')) {
+      const data = line.slice(5).trim()
+      if (!data || data === '[DONE]') return null
+      try {
+        return { type: currentEvent as SSEEvent['type'], payload: JSON.parse(data) }
+      } catch {
+        return null
+      }
+    }
+    if (line === '') {
+      currentEvent = '' // 空行 = 一个事件块结束
+    }
+    return null
+  }
 
   while (true) {
     const { done, value } = await reader.read()
@@ -67,19 +85,16 @@ export async function* processSSEStream(
     // Keep the last partial line in the buffer
     buffer = lines.pop() || ''
 
-    for (const line of lines) {
-      const event = parseSSELine(line)
+    for (const raw of lines) {
+      const event = handleLine(raw.replace(/\r$/, ''))
       if (event) yield event
     }
   }
 
   // Process remaining buffer
-  if (buffer) {
-    const lines = buffer.split('\n')
-    for (const line of lines) {
-      const event = parseSSELine(line)
-      if (event) yield event
-    }
+  if (buffer.trim()) {
+    const event = handleLine(buffer.replace(/\r$/, ''))
+    if (event) yield event
   }
 }
 

@@ -95,10 +95,11 @@ export const useChatStore = defineStore('chat', () => {
       for await (const event of processSSEStream(reader)) {
         switch (event.type) {
           case 'faq_hit': {
-            const payload = event.payload as { answer: string; citations?: Citation[]; confidence: number }
+            const payload = event.payload as { hit: boolean; answer: string; sources?: Citation[]; score: number }
+            if (!payload.hit) break // 未命中只是探针事件，忽略
             updateLastAssistant(payload.answer)
-            if (payload.citations) {
-              payload.citations.forEach((c: Citation) => addCitationToLastAssistant(c))
+            if (payload.sources) {
+              payload.sources.forEach((c: Citation) => addCitationToLastAssistant(c))
             }
             break
           }
@@ -107,16 +108,18 @@ export const useChatStore = defineStore('chat', () => {
             break
           }
           case 'token': {
-            const payload = event.payload as { text: string }
-            appendToLastAssistant(payload.text)
+            const payload = event.payload as { content: string }
+            appendToLastAssistant(payload.content)
             break
           }
           case 'citation': {
-            const payload = event.payload as Citation
-            addCitationToLastAssistant(payload)
+            const payload = event.payload as { sources?: Citation[] }
+            if (payload.sources) {
+              payload.sources.forEach((c: Citation) => addCitationToLastAssistant(c))
+            }
             break
           }
-          case 'health_reminder': {
+          case 'reminder': {
             const payload = event.payload as { message: string }
             // Add health reminder as a system message-like assistant note
             const reminderMsg: Message = {

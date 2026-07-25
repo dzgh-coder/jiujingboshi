@@ -1,10 +1,23 @@
-"""Read all .md files from seed_data/ directory, parse frontmatter metadata,
-and call the ingest pipeline to index into ES. All seed data uses source_type='prebuilt'.
-
-Usage::
-
-    conda run -n dev python -m backend.seed_data.seed_loader
-"""
+# ============================================================================
+# 模块: seed_data/seed_loader.py — 预置种子数据加载器
+# ============================================================================
+# 【功能】读取 seed_data/ 目录下所有 .md 文件，解析 YAML frontmatter，
+#         调用 ingest pipeline 逐篇入库到 ES。
+#
+# 【YAML Frontmatter 格式】
+#   ---
+#   title: 白酒基础知识
+#   author: 酒经博士
+#   alcohol_type: baijiu
+#   category: baijiu-basics
+#   keywords: [白酒, 香型, 中国酒]
+#   year: 2024
+#   ---
+#   # 正文 Markdown 内容...
+#
+# 【引用】独立脚本: python -m backend.seed_data.seed_loader
+#         在启动服务前执行以预加载种子知识
+# ============================================================================
 
 from __future__ import annotations
 
@@ -19,17 +32,18 @@ import yaml
 
 logger = logging.getLogger(__name__)
 
-# Regex to extract YAML frontmatter between "---" markers
-FRONTMATTER_RE = re.compile(
-    r"^---\s*\n(.*?)\n---\s*\n",
-    re.DOTALL,
-)
+# 正则: 匹配 YAML frontmatter (两个 --- 之间的内容)
+FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 
 
 def parse_frontmatter(text: str) -> tuple[dict, str]:
-    """Parse YAML frontmatter and return (metadata, body_without_frontmatter).
+    """解析 YAML frontmatter → (metadata_dict, body_text)
 
-    If no valid frontmatter is found, returns an empty dict and the original text.
+    【原理】Markdown 文件开头的 YAML 块 (frontmatter):
+      ---           ← 开始标记
+      title: xxx    ← YAML 格式
+      ---           ← 结束标记
+      # 正文        ← body
     """
     match = FRONTMATTER_RE.match(text)
     if not match:
@@ -42,15 +56,12 @@ def parse_frontmatter(text: str) -> tuple[dict, str]:
         logger.warning("Failed to parse frontmatter: %s", exc)
         metadata = {}
 
-    body = text[match.end() :]
+    body = text[match.end():]
     return metadata, body
 
 
 async def load_one_seed(md_file: str) -> dict:
-    """Read a single .md seed file and run it through the ingest pipeline.
-
-    Returns the result dict from ``run_ingest_pipeline``.
-    """
+    """读取单个 .md 种子文件，运行 ingest pipeline 入库"""
     from backend.pipelines.ingest.pipeline import run_ingest_pipeline
 
     filepath = Path(md_file)
@@ -59,7 +70,7 @@ async def load_one_seed(md_file: str) -> dict:
     raw_text = filepath.read_text(encoding="utf-8")
     metadata, _body = parse_frontmatter(raw_text)
 
-    # Merge file-level metadata with sensible defaults
+    # 合并 YAML frontmatter 元数据到 pipeline 格式
     pipeline_metadata = {
         "title": metadata.get("title", filepath.stem),
         "author": metadata.get("author", "酒经博士"),
@@ -76,18 +87,14 @@ async def load_one_seed(md_file: str) -> dict:
         source_type="prebuilt",
         metadata=pipeline_metadata,
     )
-    logger.info(
-        "Seed %s -> doc_id=%s  chunks=%d  status=%s",
-        filepath.name,
-        result.get("document_id", ""),
-        result.get("chunk_count", 0),
-        result.get("status", "unknown"),
-    )
+    logger.info("Seed %s -> doc_id=%s chunks=%d status=%s",
+                filepath.name, result.get("document_id", ""),
+                result.get("chunk_count", 0), result.get("status", "unknown"))
     return result
 
 
 async def load_all_seeds() -> list[dict]:
-    """Discover and load every .md file in the ``seed_data/`` directory."""
+    """扫描 seed_data/ 目录，加载所有 .md 文件"""
     seed_dir = os.path.dirname(__file__)
     pattern = os.path.join(seed_dir, "*.md")
     md_files = sorted(glob.glob(pattern))
@@ -105,7 +112,11 @@ async def load_all_seeds() -> list[dict]:
 
 
 def main() -> None:
-    """Entry point for ``python -m backend.seed_data.seed_loader``."""
+    """入口: python -m backend.seed_data.seed_loader
+
+    【用法】
+      conda run -n dev python -m backend.seed_data.seed_loader
+    """
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",

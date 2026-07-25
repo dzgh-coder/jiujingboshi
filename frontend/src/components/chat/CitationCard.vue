@@ -1,26 +1,19 @@
 <template>
-  <div class="citation-card" :class="{ 'citation-card--expanded': expanded }">
-    <div class="citation-header" @click="expanded = !expanded">
+  <div class="citation-card">
+    <div class="citation-header">
       <span class="citation-icon">📖</span>
-      <span class="citation-title">{{ citation.doc_title }}</span>
-      <span v-if="citation.section" class="citation-section">{{ citation.section }}</span>
-      <span class="citation-toggle">{{ expanded ? '收起' : '展开' }}</span>
-    </div>
-    <div v-if="expanded" class="citation-body">
-      <p>{{ citation.summary }}</p>
+      <span class="citation-index">[{{ citation.index }}]</span>
+      <span class="citation-title">{{ citation.label }}</span>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
 import type { Citation } from '../../types/chat'
 
 defineProps<{
   citation: Citation
 }>()
-
-const expanded = ref(false)
 </script>
 
 <style scoped>
@@ -40,10 +33,8 @@ const expanded = ref(false)
 .citation-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 8px 12px;
-  cursor: pointer;
-  user-select: none;
   font-size: 0.85rem;
 }
 
@@ -51,35 +42,14 @@ const expanded = ref(false)
   font-size: 0.9rem;
 }
 
-.citation-title {
+.citation-index {
+  color: #8b4513;
   font-weight: 600;
-  color: #2C1810;
+  flex-shrink: 0;
+}
+
+.citation-title {
+  color: #2c1810;
   flex: 1;
-}
-
-.citation-section {
-  color: #8B4513;
-  font-size: 0.8rem;
-  background: rgba(139, 69, 19, 0.08);
-  padding: 2px 8px;
-  border-radius: 4px;
-}
-
-.citation-toggle {
-  color: #888;
-  font-size: 0.75rem;
-}
-
-.citation-body {
-  padding: 0 12px 12px;
-  font-size: 0.85rem;
-  color: #555;
-  line-height: 1.6;
-  border-top: 1px solid #e8dfd3;
-  margin: 0 12px;
-}
-
-.citation-body p {
-  margin: 8px 0 0;
 }
 </style>

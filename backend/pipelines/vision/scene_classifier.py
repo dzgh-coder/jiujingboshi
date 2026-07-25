@@ -1,4 +1,25 @@
-"""Scene Classifier: classify image into 1 of 6 scene types and return appropriate prompt."""
+# ============================================================================
+# 模块: vision/scene_classifier.py — 图像场景分类器
+# ============================================================================
+# 【功能】用 Qwen-VL-Max 判断上传图片属于 6 种酒类场景中的哪一种。
+#         返回 scene_type 和对应该场景的详细分析 prompt。
+#
+# 【原理】两阶段图像分析 (Two-Stage Vision):
+#   Stage 1 (本模块): 粗分类 — 判断这是什么类型的酒类图片
+#   Stage 2 (pipeline.py): 精分析 — 按场景类型提取结构化信息
+#   两阶段比一阶段更精确: 先确定"类目"，再按类目要求提取字段。
+#   类比: 先问"这是酒标还是酒厂？"再问"上面写的什么品牌？"
+#
+# 【六种场景及对应的精分析要求】
+#   label_recognition → 品牌名/酒种/产地/年份/酒精度/等级/批号
+#   brewery_recognition → 酒厂名称/所在地/建筑/窖池/储酒容器
+#   event_recognition → 活动类型/主办方/参展品牌/规模
+#   tool_recognition → 工具名称/用途/适用酒种/传统vs现代
+#   tasting_recognition → 酒体色泽/挂杯/气泡/杯型
+#   heritage_recognition → 年代/出土地点/酒文化关联/现藏处
+#
+# 【引用】被 pipelines/vision/pipeline.py 的 Step 1 调用
+# ============================================================================
 
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage
@@ -20,19 +41,12 @@ CLASSIFICATION_PROMPT = """你是一个酒类图像场景分类专家。请分�
 
 
 class SceneClassifier:
-    """Classify image into 1 of 6 scene types, return appropriate prompt.
+    """图像场景分类器 — 用 Qwen-VL-Max 判断图片属于哪种酒类场景
 
-    Uses Qwen-VL-Max (via DashScope OpenAI-compatible API) for classification.
-    The classify() method sends the image to the model with a classification prompt,
-    then maps the result to the corresponding scene-specific prompt.
-
-    六种场景类型:
-    - label_recognition: 酒标识别
-    - brewery_recognition: 酒厂/产区识别
-    - event_recognition: 酒类活动识别
-    - tool_recognition: 酿造工具识别
-    - tasting_recognition: 品鉴场景
-    - heritage_recognition: 酒类文物识别
+    【选择 ChatOpenAI 的原因】
+      langchain_community.ChatTongyi 未安装在 dev 环境
+      → DashScope 兼容 OpenAI API 格式 → 用 langchain_openai.ChatOpenAI
+      base_url 指向 DashScope 兼容端点即可正常工作
     """
 
     SCENE_PROMPTS = {
@@ -62,47 +76,30 @@ class SceneClassifier:
     }
 
     def __init__(self) -> None:
-        # Uses ChatOpenAI with DashScope compatible endpoint because:
-        # (1) langchain_community.ChatTongyi is not installed in the dev env;
-        # (2) DashScope offers an OpenAI-compatible API at /compatible-mode/v1
-        # (3) langchain_openai is already a project dependency.
         self.llm = ChatOpenAI(
             model="qwen-vl-max",
             api_key=settings.qwen_api_key,
             base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
-            temperature=0.0,
+            temperature=0.0,    # 分类任务需要确定性
             max_tokens=512,
         )
 
     async def classify(self, image_base64: str) -> tuple[str, str]:
-        """Classify image scene type and return (scene_type, prompt).
+        """分类图片场景 → 返回 (scene_type, scene_prompt)
 
-        Args:
-            image_base64: Base64-encoded image data (JPEG preferred).
-
-        Returns:
-            Tuple of (scene_type, scene_specific_prompt).
-            scene_type is one of the keys in SCENE_PROMPTS.
-            Falls back to "label_recognition" if the model returns an
-            unrecognized scene type.
+        【容错】模型返回非预期的场景名时，兜底为 "label_recognition"
         """
         message = HumanMessage(
             content=[
                 {"type": "text", "text": CLASSIFICATION_PROMPT},
-                {
-                    "type": "image_url",
-                    "image_url": {
-                        "url": f"data:image/jpeg;base64,{image_base64}"
-                    },
-                },
+                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}},
             ]
         )
         response = await self.llm.ainvoke([message])
         scene_type = response.content.strip().lower()
 
-        # Validate scene type; default to label_recognition
         if scene_type not in self.SCENE_PROMPTS:
-            scene_type = "label_recognition"
+            scene_type = "label_recognition"  # 兜底)
 
         prompt = self.SCENE_PROMPTS[scene_type]
         return scene_type, prompt

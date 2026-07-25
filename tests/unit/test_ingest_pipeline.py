@@ -16,7 +16,7 @@ class TestESIndexWriter:
 
         assert ESIndexWriter is not None
 
-    @patch("backend.pipelines.ingest.embedder.TongyiEmbeddings")
+    @patch("backend.pipelines.ingest.embedder.DashScopeEmbeddings")
     @pytest.mark.asyncio
     async def test_embed_and_index_chunks_empty(self, MockEmbeddings):
         from backend.pipelines.ingest.embedder import ESIndexWriter
@@ -28,7 +28,7 @@ class TestESIndexWriter:
         result = await writer.embed_and_index_chunks([])
         assert result == []
 
-    @patch("backend.pipelines.ingest.embedder.TongyiEmbeddings")
+    @patch("backend.pipelines.ingest.embedder.DashScopeEmbeddings")
     @pytest.mark.asyncio
     async def test_embed_and_index_chunks_creates_indices(self, MockEmbeddings):
         from backend.pipelines.ingest.embedder import ESIndexWriter
@@ -52,7 +52,7 @@ class TestESIndexWriter:
         assert mock_es.indices.create.call_count == 2
         assert len(result) == 1
 
-    @patch("backend.pipelines.ingest.embedder.TongyiEmbeddings")
+    @patch("backend.pipelines.ingest.embedder.DashScopeEmbeddings")
     @pytest.mark.asyncio
     async def test_index_document_summary(self, MockEmbeddings):
         from backend.pipelines.ingest.embedder import ESIndexWriter

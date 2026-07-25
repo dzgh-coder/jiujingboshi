@@ -1,4 +1,19 @@
-"""Admin knowledge routes: GET list, PUT update, DELETE remove."""
+# ============================================================================
+# 路由: api/admin/knowledge.py — 管理端-知识库管理
+# ============================================================================
+# 【功能】管理员对知识文档的 CRUD 操作 (列表/更新/删除)。
+#         所有端点需要 Depends(get_current_admin) → 非管理员返回 403。
+#
+# 【接口】
+#   GET    /api/admin/knowledge/list                    — 知识文档列表 (分页+筛选)
+#   PUT    /api/admin/knowledge/{item_id}               — 更新文档信息
+#   DELETE /api/admin/knowledge/{item_id}               — 软删除文档 (status→removed)
+#
+# 【软删除 vs 硬删除】
+#   软删除: status = "removed"，数据仍保留在数据库中但不再被检索
+#   硬删除: DELETE FROM ... WHERE id = ...，数据永久消失
+#   这里用软删除是为了: 误删可恢复 + 保留审计轨迹
+# ============================================================================
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,12 +37,18 @@ async def list_knowledge(
     category: str | None = Query(default=None),
     status: str | None = Query(default=None),
     source_type: str | None = Query(default=None),
-    current_user: User = Depends(get_current_admin),
+    current_user: User = Depends(get_current_admin),   # ← 管理员权限守卫
     db: AsyncSession = Depends(get_db),
     es: AsyncElasticsearch = Depends(get_es),
 ):
-    """List knowledge documents (admin)."""
+    """知识文档分页列表 (支持多纬度筛选)
 
+    【筛选纬度】
+      - alcohol_type: 酒类 (baijiu / wine / beer / whisky / sake / spirits)
+      - category: 分类 (brewing / tasting / history / brand ...)
+      - status: 状态 (published / removed)
+      - source_type: 来源 (prebuilt / scraped / user_upload)
+    """
     filters = {}
     if alcohol_type:
         filters["alcohol_type"] = alcohol_type
@@ -51,7 +72,12 @@ async def update_knowledge(
     db: AsyncSession = Depends(get_db),
     es: AsyncElasticsearch = Depends(get_es),
 ):
-    """Update a knowledge document (admin)."""
+    """更新知识文档 (部分更新)
+
+    【原理】model_dump(exclude_none=True):
+      只提交非 None 的字段 → 实现 PATCH 语义 (不覆盖未填写的字段)。
+      如只传 {"status": "removed"} 不会把 title 改成 None。
+    """
     service = KnowledgeService(db, es)
     updated = await service.update_item(
         item_id, data.model_dump(exclude_none=True)
@@ -68,7 +94,12 @@ async def delete_knowledge(
     db: AsyncSession = Depends(get_db),
     es: AsyncElasticsearch = Depends(get_es),
 ):
-    """Soft-remove a knowledge document (admin)."""
+    """软删除知识文档 — 将 status 设为 "removed"
+
+    【原理】软删除后:
+      - ES 中对应的 chunk 不再被检索 (status=removed 被 filter 排除)
+      - PostgreSQL 中记录保留 (可通过 PUT 恢复 status)
+    """
     service = KnowledgeService(db, es)
     removed = await service.remove_item(item_id)
     if not removed:

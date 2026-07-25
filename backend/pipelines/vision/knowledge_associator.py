@@ -1,4 +1,15 @@
-"""KnowledgeAssociator: link recognition results to existing knowledge base via ES search."""
+# ============================================================================
+# 模块: vision/knowledge_associator.py — 识别结果关联知识库
+# ============================================================================
+# 【功能】将图像识别到的实体 (品牌/酒种/产地/工具) 在 ES 知识库中搜索，
+#         为每个实体附加相关的知识块链接。
+#
+# 【原理】视觉识别的实体 (如 "茅台") → ES BM25 全文搜索 → 返回相关 chunk
+#         用户点开实体可以看到相关知识 (如茅台的详细酿造工艺)
+#         这是把"看"和"学"连接起来的桥梁。
+#
+# 【引文】被 pipelines/vision/pipeline.py 的 Step 3 调用
+# ============================================================================
 
 from elasticsearch import AsyncElasticsearch
 
@@ -9,63 +20,39 @@ settings = get_settings()
 
 
 class KnowledgeAssociator:
-    """Link recognition results to existing knowledge base via ES search.
-
-    Takes a list of recognized entities (from the vision pipeline analysis)
-    and searches the ES chunks index for related knowledge, enriching each
-    entity with knowledge_links.
-    """
+    """视觉实体 → ES 知识库关联器"""
 
     def __init__(self, es: AsyncElasticsearch | None = None) -> None:
         self._es = es
 
     async def associate(self, entities: list[dict]) -> list[dict]:
-        """For each recognized entity, search ES for related knowledge.
+        """为每个识别到的实体在 ES 中搜索相关知识
 
-        Each entity dict should have at least one of these keys for matching:
-            - "name"
-            - "brand"
-            - "entity"
+        【搜索策略】BM25 match 在 chunk_text 上搜索实体名称。
+          返回 top 3 相关 chunk 作为 knowledge_links。
 
-        The method adds a "knowledge_links" list to each entity containing
-        up to 3 related chunks from the knowledge base.
-
-        Args:
-            entities: List of entity dicts from vision pipeline analysis.
-
-        Returns:
-            The same list of entities, each enriched with "knowledge_links".
+        【容错】ES 不可达时 → knowledge_links = [] (不影响主流程)
         """
         es = self._es or await get_es()
 
         for entity in entities:
             name = (
-                entity.get("name")
-                or entity.get("brand")
-                or entity.get("entity")
-                or ""
+                entity.get("name") or entity.get("brand")
+                or entity.get("entity") or ""
             )
             if not name:
                 entity["knowledge_links"] = []
                 continue
 
-            # BM25 full-text search in ES chunks index
             es_query: dict = {
                 "query": {"match": {"chunk_text": name}},
                 "size": 3,
-                "_source": [
-                    "chunk_text",
-                    "document_id",
-                    "section_path",
-                    "alcohol_type",
-                    "category",
-                ],
+                "_source": ["chunk_text", "document_id", "section_path",
+                           "alcohol_type", "category"],
             }
 
             try:
-                result = await es.search(
-                    index=settings.es_index_chunks, body=es_query
-                )
+                result = await es.search(index=settings.es_index_chunks, body=es_query)
                 hits = result["hits"]["hits"]
                 entity["knowledge_links"] = [
                     {
